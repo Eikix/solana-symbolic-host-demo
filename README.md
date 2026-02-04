@@ -31,9 +31,11 @@ sequenceDiagram
   UI-->>R: subscribe account notifications (Pending/Fulfilled + result)
 ```
 
-Zoomable SVG export: ![TTL sequence](docs/diagrams/ttl-sequence.svg)
+<details>
+  <summary>Optional: cleanup (TTL) diagram (not implemented)</summary>
 
-Note: the SVG illustrates an optional “close with TTL” pattern; it’s not implemented in the program yet.
+  Zoomable SVG: [`docs/diagrams/ttl-sequence.svg`](docs/diagrams/ttl-sequence.svg)
+</details>
 
 ## Repo layout
 

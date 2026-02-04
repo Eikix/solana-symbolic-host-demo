@@ -1,0 +1,26 @@
+{
+  "name": "@demo/sdk",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts",
+    "dev": "tsup src/index.ts --format esm --dts --watch",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.4.0",
+    "@solana/kit": "5.5.1",
+    "bs58": "6.0.0"
+  },
+  "devDependencies": {
+    "tsup": "8.0.2"
+  }
+}

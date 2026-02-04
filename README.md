@@ -56,6 +56,18 @@ Handle = `sha256(domain || op || a || b || requester || nonce || program_id)`
 
 The handle is used as the seed for `Result(handle)` PDA: `["result", handle]`.
 
+## Why `demo:setup` patches `declare_id!`
+
+On Solana, a program’s **program id is baked into the binary** (Anchor uses `declare_id!(...)`), and it must match the keypair you deploy with.
+
+For a public demo we don’t want to commit any private keys, so `pnpm demo:setup` generates a **local-only** program deploy keypair under `target/` and then patches:
+
+- `programs/calculator-host/src/lib.rs` (`declare_id!(...)`)
+- `Anchor.toml` (`programs.localnet.calculator_host`)
+- `sdk/src/constants.ts` (`PROGRAM_ID`)
+
+This is standard for demos, but not how you’d ship a real protocol: in production you pin program ids per network and never rewrite source files as part of normal operation.
+
 ## Run locally (localnet)
 
 ### Prereqs

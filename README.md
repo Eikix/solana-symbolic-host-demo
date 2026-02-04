@@ -31,6 +31,29 @@ sequenceDiagram
   UI-->>R: subscribe account notifications (Pending/Fulfilled + result)
 ```
 
+## Design notes: `msg!` logs vs PDAs (the point of this demo)
+
+This repo is about **symbolic execution UX** (return a deterministic `handle` immediately) and the **async pipeline** that resolves it.
+
+Solana gives you two practical ways to “tell the coprocessor what to do”:
+
+### Option A: `msg!` logs as the trigger (event-ish)
+
+- **Pros:** cheapest on-chain footprint, great latency, nice for UX timelines.
+- **Cons:** logs are not a first-class, replayable stream like EVM `eth_getLogs`. A WS disconnect can make you miss work unless you run your own ingestion/indexing.
+
+### Option B: PDAs as the trigger (state-ish)
+
+- **Pros:** replayable by design; a coprocessor can recover by scanning on-chain `Pending` state. Easy to be restart-safe/idempotent.
+- **Cons:** state costs money (rent/bytes/writes) and needs a cleanup story at scale (close-on-fulfill, batching, queues, etc.).
+
+### What we do here (hybrid)
+
+- **Source of truth:** PDAs (`Config` + `Result(handle)`), so the protocol is not fragile.
+- **Fast path/observability:** `msg!` logs for the UI timeline + quick coprocessor detection.
+
+More details: `docs/notes/logs-vs-pdas.md`
+
 <details>
   <summary>Optional: cleanup (TTL) diagram (not implemented)</summary>
 

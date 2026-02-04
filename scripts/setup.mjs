@@ -53,33 +53,18 @@ function readText(path) {
   return readFileSync(path, "utf8");
 }
 
-function extractAnchorProgramId(anchorToml) {
-  const m = anchorToml.match(/calculator_host\\s*=\\s*\"([^\"]+)\"/);
-  if (!m) throw new Error("could not parse program id from Anchor.toml");
-  return m[1];
-}
-
-function extractDeclareId(libRs) {
-  const m = libRs.match(/declare_id!\\(\"([^\"]+)\"\\);/);
-  if (!m) throw new Error('could not parse declare_id!("...") from lib.rs');
-  return m[1];
-}
-
-function extractSdkProgramId(constantsTs) {
-  const m = constantsTs.match(/export const PROGRAM_ID\\s*=\\s*\"([^\"]+)\";/);
-  if (!m) throw new Error("could not parse PROGRAM_ID from sdk constants");
-  return m[1];
-}
-
-function copyFileIfDifferent(src, dst) {
-  const srcBuf = readFileSync(src);
-  if (existsSync(dst)) {
-    const dstBuf = readFileSync(dst);
-    if (Buffer.compare(srcBuf, dstBuf) === 0) return false;
+function replaceOrThrow(contents, pattern, replacement) {
+  const re = new RegExp(pattern.source, pattern.flags);
+  if (!re.test(contents)) {
+    throw new Error(`pattern not found: ${pattern}`);
   }
-  ensureDir(dirname(dst));
-  writeFileSync(dst, srcBuf);
-  return true;
+  return contents.replace(pattern, replacement);
+}
+
+function patchFile(path, patcher) {
+  const prev = readFileSync(path, "utf8");
+  const next = patcher(prev);
+  if (next !== prev) writeFileSync(path, next, "utf8");
 }
 
 async function main() {
@@ -94,62 +79,34 @@ async function main() {
     join(demoKeysDir, "coprocessor.json"),
   );
 
-  // Program deploy keypair is committed (demo convenience) and copied into
-  // Anchor's default `target/deploy/` location.
-  const committedProgramKeypairPath = join(
-    root,
-    "programs",
-    "calculator-host",
-    "program-keypair.json",
-  );
-  if (!existsSync(committedProgramKeypairPath)) {
-    throw new Error(
-      `missing ${committedProgramKeypairPath}; expected committed program keypair for the demo`,
-    );
-  }
-  const programKeypairBytes = readKeypairBytes(committedProgramKeypairPath);
-  const programIdFromKeypair = pubkeyFromKeypairBytes(programKeypairBytes);
+  // Program deploy keypair (local only).
+  const deployKeypairPath = join(root, "target", "deploy", "calculator_host-keypair.json");
+  const programBytes = await ensureKeypairBytes(deployKeypairPath);
+  const programId = pubkeyFromKeypairBytes(programBytes);
 
-  const anchorToml = readText(join(root, "Anchor.toml"));
-  const libRs = readText(join(root, "programs", "calculator-host", "src", "lib.rs"));
-  const sdkConstants = readText(join(root, "sdk", "src", "constants.ts"));
-
-  const anchorProgramId = extractAnchorProgramId(anchorToml);
-  const declareId = extractDeclareId(libRs);
-  const sdkProgramId = extractSdkProgramId(sdkConstants);
-
-  const expected = programIdFromKeypair;
-  const mismatches = [
-    anchorProgramId !== expected ? `Anchor.toml=${anchorProgramId}` : null,
-    declareId !== expected ? `declare_id=${declareId}` : null,
-    sdkProgramId !== expected ? `sdk PROGRAM_ID=${sdkProgramId}` : null,
-  ].filter(Boolean);
-
-  if (mismatches.length > 0) {
-    throw new Error(
-      [
-        "program id mismatch:",
-        `expected (from programs/calculator-host/program-keypair.json)=${expected}`,
-        ...mismatches.map((m) => `- ${m}`),
-      ].join("\n"),
-    );
-  }
-
-  const deployKeypairPath = join(
-    root,
-    "target",
-    "deploy",
-    "calculator_host-keypair.json",
-  );
-  const didCopy = copyFileIfDifferent(
-    committedProgramKeypairPath,
-    deployKeypairPath,
+  patchFile(join(root, "programs", "calculator-host", "src", "lib.rs"), (c) =>
+    replaceOrThrow(c, /declare_id!\\(\"[^\"]+\"\\);/g, `declare_id!(\"${programId}\");`),
   );
 
-  console.log(`program_id: ${expected}`);
+  patchFile(join(root, "Anchor.toml"), (c) =>
+    replaceOrThrow(
+      c,
+      /calculator_host\\s*=\\s*\"[^\"]+\"/g,
+      `calculator_host = \"${programId}\"`,
+    ),
+  );
+
+  patchFile(join(root, "sdk", "src", "constants.ts"), (c) =>
+    replaceOrThrow(
+      c,
+      /export const PROGRAM_ID\\s*=\\s*\"[^\"]+\";/g,
+      `export const PROGRAM_ID = \"${programId}\";`,
+    ),
+  );
+
+  console.log(`program_id: ${programId}`);
   console.log(`admin: ${pubkeyFromKeypairBytes(admin)}`);
   console.log(`coprocessor: ${pubkeyFromKeypairBytes(coprocessor)}`);
-  if (didCopy) console.log(`synced deploy keypair -> ${deployKeypairPath}`);
   console.log("setup complete");
 }
 

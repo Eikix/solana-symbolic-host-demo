@@ -85,7 +85,7 @@ If you have Solana + Anchor installed:
 pnpm install
 ```
 
-### 2) Generate demo keys + sync deploy keypair
+### 2) Generate demo keys + sync program id
 
 ```bash
 pnpm demo:setup
@@ -95,10 +95,15 @@ This generates:
 
 - `.demo/keys/admin.json` (config authority; local only, gitignored)
 - `.demo/keys/coprocessor.json` (authorized fulfiller; local only, gitignored)
+- `target/deploy/calculator_host-keypair.json` (program deploy keypair; local only, gitignored)
 
-And syncs the committed program deploy keypair:
+And patches these tracked files to match the locally-generated program id:
 
-- `programs/calculator-host/program-keypair.json` → `target/deploy/calculator_host-keypair.json`
+- `programs/calculator-host/src/lib.rs` (`declare_id!(...)`)
+- `Anchor.toml` (`programs.localnet.calculator_host`)
+- `sdk/src/constants.ts` (`PROGRAM_ID`)
+
+Tip: this makes your working tree dirty after setup; don’t commit those diffs (they’re localnet-only).
 
 ### 3) Start local validator
 

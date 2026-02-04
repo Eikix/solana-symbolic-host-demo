@@ -1,0 +1,25 @@
+sequenceDiagram
+  autonumber
+  participant U as "User Wallet"
+  participant P as "Program (calculator-host)"
+  participant R as "Result(handle) PDA"
+  participant C as "Coprocessor"
+  participant K as "Keeper / Anyone"
+  participant S as "System Program"
+
+  U->>P: request_op(a,b,nonce)
+  P->>P: derive handle = H(op,a,b,requester,nonce,program_id)
+  P->>S: CPI create_account(Result PDA)
+  S-->>R: allocate + fund (rent-exempt)
+  P-->>R: write {Pending, op,a,b, requester, created_slot}
+  P-->>U: return-data(handle) + msg!(OpRequested)
+
+  C->>P: submit_result(handle, result) [signed by coprocessor]
+  P->>P: auth check (coprocessor_pubkey) + pending check
+  P-->>R: write {Fulfilled, result, fulfilled_slot}
+  P-->>C: msg!(OpFulfilled)
+
+  Note over R: TTL window (retain receipt on-chain)
+  K->>P: close_result(handle)
+  P->>P: require status=Fulfilled && now_slot >= fulfilled_slot + TTL
+  P-->>R: close account (lamports -> refund_to)

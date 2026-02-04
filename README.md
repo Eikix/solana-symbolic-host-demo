@@ -1,0 +1,171 @@
+# Solana symbolic host contract demo
+
+Minimal “host contract + coprocessor” pipeline (FHEVM-style), but on Solana:
+
+1) **User tx** (`request_{add,sub,mul}`) creates a *pending* result account (PDA) and emits a log event
+2) **Off-chain coprocessor** listens to logs, computes off-chain, and submits a **fulfillment tx** (`submit_result`)
+3) **UI** visualizes request → events → coprocessor action → fulfillment → final on-chain state
+
+The key constraint is respected: **the program never computes `a + b`** (only hashes).
+
+## Pipeline diagram
+
+```mermaid
+sequenceDiagram
+  participant UI as Playground (browser)
+  participant P as calculator_host (program)
+  participant R as Result(handle) PDA
+  participant C as Toy coprocessor (Node/TS)
+
+  UI->>P: request_{add,sub,mul}(a,b,nonce,handle) (no math)
+  P->>R: init Result(handle)=Pending
+  P-->>UI: returnData(handle)
+  P-->>UI: log OpRequested(handle, op, a, b)
+
+  C-->>P: subscribe program logs (ws)
+  C->>C: compute off-chain: a op b
+  C->>P: submit_result(handle, result) (signed by coprocessor key)
+  P->>R: Result(handle)=Fulfilled(result)
+  P-->>UI: log OpFulfilled(handle, result)
+
+  UI-->>R: subscribe account notifications (Pending/Fulfilled + result)
+```
+
+Zoomable SVG export: ![TTL sequence](docs/diagrams/ttl-sequence.svg)
+
+## Repo layout
+
+- `programs/calculator-host`: Anchor program (`calculator_host`)
+- `sdk`: shared TS helpers (handle derivation, PDA derivation, instruction encoding, account decoding)
+- `coprocessor`: toy Node/TS coprocessor + WebSocket stream to the UI
+- `playground`: Vite+React UI showing the async pipeline (Kit-based burner wallet)
+
+## Deterministic handle
+
+Handle = `sha256(domain || op || a || b || requester || nonce || program_id)`
+
+- `domain` = `"calculator-host:v1"` (domain separation)
+- `op` supports:
+  - **ADD** (`0`)
+  - **SUB** (`1`)
+  - **MUL** (`2`)
+- `a`, `b` are `i64` little-endian
+- `nonce` is `u64` little-endian
+
+The handle is used as the seed for `Result(handle)` PDA: `["result", handle]`.
+
+## Run locally (localnet)
+
+### Prereqs
+
+- Node (>= 20.18) + pnpm
+- Rust toolchain
+- Solana CLI (for `solana-test-validator`)
+- Anchor CLI (for `anchor build` / `anchor deploy`)
+
+### Solana JS note
+
+This repo uses **Anza Kit** (`@solana/kit`, the successor/rename of web3.js 2.x), not `@solana/web3.js` 1.x.
+
+### One command (optional)
+
+If you have Solana + Anchor installed:
+
+```bash
+./scripts/dev.sh
+```
+
+### Step-by-step
+
+### 1) Install deps
+
+```bash
+pnpm install
+```
+
+### 2) Generate demo keys + sync deploy keypair
+
+```bash
+pnpm demo:setup
+```
+
+This generates:
+
+- `.demo/keys/admin.json` (config authority; local only, gitignored)
+- `.demo/keys/coprocessor.json` (authorized fulfiller; local only, gitignored)
+
+And syncs the committed program deploy keypair:
+
+- `programs/calculator-host/program-keypair.json` → `target/deploy/calculator_host-keypair.json`
+
+### 3) Start local validator
+
+Terminal 1:
+
+```bash
+./scripts/localnet.sh
+```
+
+### 4) Airdrop SOL to admin + coprocessor
+
+Terminal 2:
+
+```bash
+pnpm demo:airdrop
+```
+
+This funds the local admin + coprocessor signers so they can initialize config and send fulfillment transactions.
+
+### 5) Build + deploy the program
+
+Terminal 2:
+
+```bash
+./scripts/deploy.sh
+```
+
+### 6) Start the coprocessor
+
+Terminal 3:
+
+```bash
+pnpm -C coprocessor dev
+```
+
+It:
+- subscribes to `calculator_host` logs
+- detects `OpRequested`
+- checks if `Result(handle)` is already fulfilled (idempotent)
+- computes `a + b` off-chain
+- submits `submit_result(handle, result)` signed by the coprocessor key
+- streams a timeline to the UI via WebSocket (`ws://127.0.0.1:8787`)
+
+### 7) Start the playground UI
+
+Terminal 4:
+
+```bash
+pnpm -C playground dev
+```
+
+Open the printed URL (default is `http://localhost:5173`).
+
+If you already have something running on that port:
+
+```bash
+pnpm -C playground dev -- --port 5180
+```
+
+The UI uses a built-in burner wallet. If you don't have SOL yet, click **“Airdrop 2 SOL”** in the header.
+
+## Notes
+
+- If the UI says “Config PDA not found”, start `coprocessor` first (it auto-initializes config if missing).
+- Restarting `coprocessor` is safe: it checks on-chain state and won’t re-fulfill fulfilled handles.
+- To fully reset: stop the validator and restart `./scripts/localnet.sh` (it uses `--reset`), then rerun steps 4–7.
+
+## Git hooks
+
+```bash
+./scripts/install-hooks.sh
+```

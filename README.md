@@ -33,6 +33,8 @@ sequenceDiagram
 
 Zoomable SVG export: ![TTL sequence](docs/diagrams/ttl-sequence.svg)
 
+Note: the SVG illustrates an optional “close with TTL” pattern; it’s not implemented in the program yet.
+
 ## Repo layout
 
 - `programs/calculator-host`: Anchor program (`calculator_host`)

@@ -1,0 +1,26 @@
+target/
+.anchor/
+.idea/
+.vscode/
+
+# Solana / Anchor
+.solana/
+test-ledger/
+**/test-ledger/
+**/.anchor/
+
+# Node
+node_modules/
+dist/
+.turbo/
+.pnpm-store/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+keys/
+.demo/
+
+# Logs
+*.log

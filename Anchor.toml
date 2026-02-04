@@ -1,0 +1,12 @@
+[features]
+seeds = false
+skip-lint = false
+
+[programs.localnet]
+calculator_host = "Efd3SP3WNxb7uz3y1Y8LU8bUe7naBfecdCiidrSCGk25"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "Localnet"

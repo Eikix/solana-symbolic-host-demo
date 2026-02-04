@@ -1,0 +1,21 @@
+[package]
+name = "calculator-host"
+version = "0.1.0"
+description = "Symbolic host contract demo (no on-chain compute)"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "calculator_host"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+no-log-ix-name = []
+
+[dependencies]
+anchor-lang = { version = "0.30.0", features = ["init-if-needed"] }
+bs58 = "0.5.0"
